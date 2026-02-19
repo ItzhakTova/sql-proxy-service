@@ -1,0 +1,38 @@
+# Build artifacts
+build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+*.o
+*.obj
+*.exe
+sql-proxy
+sql-proxy.exe
+
+# Logs
+logs/*.log
+logs/*.txt
+!logs/.gitkeep
+
+# Docker volumes and data
+mysql-data/
+
+# IDE and Editor
+.vscode/settings.json
+.vscode/.ropeproject/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Compiled libraries
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
