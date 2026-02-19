@@ -1,0 +1,5 @@
+username,active
+admin,1
+john,1
+jane,1
+guest,0

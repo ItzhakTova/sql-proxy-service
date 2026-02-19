@@ -1,0 +1,41 @@
+#include "AuditLogger.h"
+#include <fstream>
+#include <chrono>
+#include <sstream>
+#include <iomanip>
+
+AuditLogger::AuditLogger(const std::string& logFile)
+    : m_logFile(logFile) {}
+
+void AuditLogger::log(const AuditRecord& record) {
+    std::ofstream file(m_logFile, std::ios::app);
+    if (!file.is_open()) {
+        return;  // Fail silently in MVP
+    }
+    
+    // Format timestamp
+    auto t = std::time(nullptr);
+    auto tm = *std::localtime(&t);
+    std::ostringstream oss;
+    oss << std::put_time(&tm, "%Y-%m-%d %H:%M:%S");
+    
+    // Build log entry
+    std::ostringstream logEntry;
+    logEntry << oss.str() << " | "
+             << "USER=" << record.username << " | "
+             << "DECISION=" << record.decision << " | "
+             << "REASON=" << record.reason << " | "
+             << "SQL=" << record.sqlStatement.substr(0, 50) << "... | ";
+    
+    // Add classifications
+    logEntry << "CLASSIFICATIONS=";
+    for (size_t i = 0; i < record.classifications.size(); ++i) {
+        logEntry << record.classifications[i].columnName 
+                 << ":" << record.classifications[i].classification;
+        if (i < record.classifications.size() - 1) logEntry << ",";
+    }
+    logEntry << "\n";
+    
+    file << logEntry.str();
+    file.close();
+}

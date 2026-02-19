@@ -1,0 +1,55 @@
+#include "UserManager.h"
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+
+UserManager::UserManager(const std::string& usersFile)
+    : m_usersFile(usersFile) {
+    loadUsers();
+}
+
+bool UserManager::loadUsers() {
+    std::ifstream file(m_usersFile);
+    if (!file.is_open()) {
+        throw std::runtime_error("Cannot open users file: " + m_usersFile);
+    }
+    
+    std::string line;
+    bool isHeader = true;
+    
+    while (std::getline(file, line)) {
+        // Skip header and empty lines
+        if (isHeader || line.empty()) {
+            isHeader = false;
+            continue;
+        }
+        
+        // Parse: username,active
+        std::stringstream ss(line);
+        std::string username, activeStr;
+        
+        if (std::getline(ss, username, ',') && std::getline(ss, activeStr)) {
+            User user;
+            user.username = username;
+            user.active = (activeStr == "1");
+            m_users[username] = user;
+        }
+    }
+    
+    file.close();
+    return !m_users.empty();
+}
+
+User UserManager::validateUser(const std::string& username) {
+    auto it = m_users.find(username);
+    
+    if (it == m_users.end()) {
+        throw std::runtime_error("User not found: " + username);
+    }
+    
+    if (!it->second.active) {
+        throw std::runtime_error("User is inactive: " + username);
+    }
+    
+    return it->second;
+}

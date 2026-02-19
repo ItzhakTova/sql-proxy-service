@@ -1,0 +1,6 @@
+resource,user,action,specificity
+*,admin,ALLOW,100
+customers,john,ALLOW,50
+orders,john,BLOCK,100
+customers,jane,ALLOW,50
+orders,jane,BLOCK,100

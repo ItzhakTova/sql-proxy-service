@@ -1,0 +1,17 @@
+# Auto-detect text files and normalize line endings to LF in repository
+* text=auto
+
+# Shell scripts must use LF (they run in Linux containers)
+*.sh text eol=lf
+
+# Docker files should use LF
+Dockerfile* text eol=lf
+
+# Windows batch files must use CRLF
+*.bat text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
