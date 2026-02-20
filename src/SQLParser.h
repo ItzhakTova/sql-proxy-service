@@ -29,6 +29,16 @@ private:
     
     /// Extract column names from SELECT query
     /// @param sql uppercase SQL string
-    /// @return vector of column names found
-    std::vector<std::string> extractColumns(const std::string& sql);
+    /// @return vector of selected columns (or "*" if SELECT *)
+    std::vector<std::string> extractSelectColumns(const std::string& sql);
+    
+    /// Extract column names from INSERT statement
+    /// @param sql uppercase SQL string
+    /// @return vector of column names from INSERT column list
+    std::vector<std::string> extractInsertColumns(const std::string& sql);
+    
+    /// Extract column names from UPDATE statement
+    /// @param sql uppercase SQL string
+    /// @return vector of column names being updated (from SET clause)
+    std::vector<std::string> extractUpdateColumns(const std::string& sql);
 };

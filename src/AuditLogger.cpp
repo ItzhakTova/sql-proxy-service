@@ -13,9 +13,8 @@ void AuditLogger::log(const AuditRecord& record) {
         throw std::runtime_error("Failed to open audit log file: " + m_logFile);
     }
     
-    // Format timestamp
-    auto t = std::time(nullptr);
-    auto tm = *std::localtime(&t);
+    // Format timestamp from the record (not current time)
+    auto tm = *std::localtime(&record.timestamp);
     std::ostringstream oss;
     oss << std::put_time(&tm, "%Y-%m-%d %H:%M:%S");
     

@@ -23,7 +23,10 @@ DatabaseConnector::~DatabaseConnector() {
 void DatabaseConnector::connect() {
     try {
         m_driver = sql::mysql::get_mysql_driver_instance();
-        m_connection = m_driver->connect(m_host, m_user, m_password);
+        
+        // Build connection string: tcp://host:port
+        std::string connStr = "tcp://" + m_host + ":3306";
+        m_connection = m_driver->connect(connStr, m_user, m_password);
         m_connection->setSchema(m_database);
     } catch (sql::SQLException& e) {
         throw std::runtime_error(std::string("Database connection failed: ") + e.what());
@@ -45,27 +48,46 @@ ResultSet DatabaseConnector::execute(const std::string& sql) {
     
     try {
         sql::Statement* stmt = m_connection->createStatement();
-        sql::ResultSet* res = stmt->executeQuery(sql);
         
-        // Get column names
-        sql::ResultSetMetaData* meta = res->getMetaData();
-        unsigned int colCount = meta->getColumnCount();
+        // Detect statement type: SELECT returns result set, others don't
+        // Use execute() which handles both cases
+        bool hasResultSet = stmt->execute(sql);
         
-        for (unsigned int i = 1; i <= colCount; ++i) {
-            result.columnNames.push_back(meta->getColumnName(i));
-        }
-        
-        // Fetch rows
-        while (res->next()) {
-            ResultRow row;
+        if (hasResultSet) {
+            // SELECT query - fetch result set
+            sql::ResultSet* res = stmt->getResultSet();
+            
+            // Get column names
+            sql::ResultSetMetaData* meta = res->getMetaData();
+            unsigned int colCount = meta->getColumnCount();
+            
             for (unsigned int i = 1; i <= colCount; ++i) {
-                row.columns[result.columnNames[i-1]] = res->getString(i);
+                result.columnNames.push_back(meta->getColumnName(i));
             }
-            result.rows.push_back(row);
+            
+            // Fetch rows
+            while (res->next()) {
+                ResultRow row;
+                for (unsigned int i = 1; i <= colCount; ++i) {
+                    row.columns[result.columnNames[i-1]] = res->getString(i);
+                }
+                result.rows.push_back(row);
+            }
+            
+            delete res;
+        } else {
+            // INSERT/UPDATE/DELETE/CREATE/ALTER/DROP - no result set
+            // Get affected rows count
+            int affectedRows = stmt->getUpdateCount();
+            
+            // Return empty result set with success=true
+            // Note: affectedRows information is lost in current ResultSet structure
+            // but execution succeeded (could enhance ResultSet to include this)
+            result.columnNames.clear();
+            result.rows.clear();
         }
         
         result.success = true;
-        delete res;
         delete stmt;
         
     } catch (sql::SQLException& e) {
