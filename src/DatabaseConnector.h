@@ -4,6 +4,9 @@
 #include <string>
 #include <mysql_connection.h>
 #include <mysql_driver.h>
+#include <cppconn/statement.h>
+#include <cppconn/resultset.h>
+#include <cppconn/metadata.h>
 
 class DatabaseConnector {
 public:

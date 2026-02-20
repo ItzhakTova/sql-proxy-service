@@ -10,7 +10,14 @@ DatabaseConnector::DatabaseConnector(
 }
 
 DatabaseConnector::~DatabaseConnector() {
-    if (m_connection) delete m_connection;
+    if (m_connection) {
+        try {
+            m_connection->close();
+        } catch (...) {}
+        delete m_connection;
+    }
+    // Note: m_driver is a singleton managed by MySQL Connector/C++
+    // We should NOT delete it (destructor is protected)
 }
 
 void DatabaseConnector::connect() {

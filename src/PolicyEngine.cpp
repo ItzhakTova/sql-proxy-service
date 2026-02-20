@@ -33,6 +33,12 @@ bool PolicyEngine::loadPolicies() {
             std::getline(ss, action, ',') && 
             std::getline(ss, specStr)) {
             
+            // Trim line ending characters from all fields
+            resource.erase(resource.find_last_not_of(" \t\r\n") + 1);
+            user.erase(user.find_last_not_of(" \t\r\n") + 1);
+            action.erase(action.find_last_not_of(" \t\r\n") + 1);
+            specStr.erase(specStr.find_last_not_of(" \t\r\n") + 1);
+            
             try {
                 PolicyRule rule;
                 rule.resource = resource;
@@ -53,6 +59,9 @@ bool PolicyEngine::loadPolicies() {
 
 PolicyEngine::Decision PolicyEngine::evaluate(const std::string& user, const std::string& resource) {
     // Find matching rules for this user+resource
+    // Rules can match on:
+    //   - Exact resource name (e.g., "customers", "orders")
+    //   - Wildcard "*" (applies to all resources)
     std::vector<PolicyRule> matching;
     
     for (const auto& rule : m_rules) {
@@ -65,12 +74,13 @@ PolicyEngine::Decision PolicyEngine::evaluate(const std::string& user, const std
         matching.push_back(rule);
     }
     
-    // No matching rules → default DENY
+    // No matching rules → default DENY (secure by default)
     if (matching.empty()) {
         return {"DENY", "No matching policy rule (default deny)"};
     }
     
     // Sort by specificity (higher = more specific, takes precedence)
+    // More specific rules override general ones (e.g., "customers" BLOCK beats "*" ALLOW)
     std::sort(matching.begin(), matching.end(),
         [](const PolicyRule& a, const PolicyRule& b) {
             return a.specificity > b.specificity;

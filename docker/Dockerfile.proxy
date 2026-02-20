@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y libmysqlcppconn-dev
 
 # Copy compiled binary from builder
 COPY --from=builder /build/sql-proxy /usr/local/bin/sql-proxy
+COPY --from=builder /build/test_components /usr/local/bin/test_components
 
 # Copy config directory into container
 COPY config/ /etc/sql-proxy/

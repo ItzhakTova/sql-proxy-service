@@ -10,7 +10,7 @@ AuditLogger::AuditLogger(const std::string& logFile)
 void AuditLogger::log(const AuditRecord& record) {
     std::ofstream file(m_logFile, std::ios::app);
     if (!file.is_open()) {
-        return;  // Fail silently in MVP
+        throw std::runtime_error("Failed to open audit log file: " + m_logFile);
     }
     
     // Format timestamp
@@ -25,7 +25,7 @@ void AuditLogger::log(const AuditRecord& record) {
              << "USER=" << record.username << " | "
              << "DECISION=" << record.decision << " | "
              << "REASON=" << record.reason << " | "
-             << "SQL=" << record.sqlStatement.substr(0, 50) << "... | ";
+             << "SQL=" << (record.sqlStatement.length() > 50 ? record.sqlStatement.substr(0, 50) + "..." : record.sqlStatement) << " | ";
     
     // Add classifications
     logEntry << "CLASSIFICATIONS=";

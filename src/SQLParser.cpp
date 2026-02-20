@@ -26,6 +26,13 @@ Query SQLParser::parse(const std::string& sql) {
     
     query.parseSuccess = !query.statementType.empty() && !query.tables.empty();
     
+    // Set error message if parsing failed
+    if (!query.parseSuccess && query.statementType != "UNKNOWN") {
+        if (query.tables.empty()) {
+            query.parseError = "Could not extract table name from " + query.statementType + " statement";
+        }
+    }
+    
     return query;
 }
 

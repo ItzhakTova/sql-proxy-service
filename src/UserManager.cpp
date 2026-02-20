@@ -29,6 +29,12 @@ bool UserManager::loadUsers() {
         std::string username, activeStr;
         
         if (std::getline(ss, username, ',') && std::getline(ss, activeStr)) {
+            // Trim whitespace and line ending characters from values
+            username.erase(0, username.find_first_not_of(" \t\r\n"));
+            username.erase(username.find_last_not_of(" \t\r\n") + 1);
+            activeStr.erase(0, activeStr.find_first_not_of(" \t\r\n"));
+            activeStr.erase(activeStr.find_last_not_of(" \t\r\n") + 1);
+            
             User user;
             user.username = username;
             user.active = (activeStr == "1");
