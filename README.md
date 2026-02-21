@@ -225,7 +225,36 @@ Initialize the MySQL database with test data. Auto-loaded by Docker Compose on f
 
 **Limitation:** No JOIN support (see Limitations section).
 
-### 2. Case Sensitivity
+### 2. DDL/DML Execution Policy
+
+**Decision:** Execute all statement types (SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP) if policies allow.
+
+**Rationale:**
+The requirements state:
+> "SELECT statements should be executable if allowed.
+> DDL and DML statements must be analyzed and may be allowed or rejected."
+
+We interpret "must be analyzed and may be allowed or rejected" as:
+1. Parse the statement to extract tables and statement type
+2. Evaluate policies to determine if user has access
+3. **If ALLOW:** Execute the statement against the database
+4. **If DENY:** Reject without execution
+
+**Why execute DDL/DML:**
+- Provides complete database proxy functionality
+- Allows testing of access control on write operations
+- Aligns with "may be allowed" language in requirements
+- DatabaseConnector.execute() uses `stmt->execute()` which handles all statement types uniformly
+
+**Verification:**
+All statement types tested and confirmed working:
+- **DML:** INSERT adds rows, UPDATE modifies data, DELETE removes rows
+- **DDL:** CREATE creates tables, DROP removes tables
+- **SELECT:** Returns result sets with PII classification
+
+**Alternative Considered:** Only log DDL/DML without execution (passive mode). Rejected because requirements say queries "should be executable if allowed" and specifically mention allowing/rejecting, which implies execution control.
+
+### 3. Case Sensitivity
 
 **Decision:** SQL parsing is case-insensitive; configuration files use lowercase.
 
@@ -236,7 +265,7 @@ Initialize the MySQL database with test data. Auto-loaded by Docker Compose on f
 
 **Trade-off:** Lowercase assumption may not work with case-sensitive table names in MySQL (rare in practice).
 
-### 3. Policy Precedence Model
+### 4. Policy Precedence Model
 
 **Decision:** Specificity-based precedence with secure defaults.
 
@@ -250,7 +279,7 @@ Initialize the MySQL database with test data. Auto-loaded by Docker Compose on f
 - More specific rules can override general ones
 - Secure by default (deny if no policy)
 
-### 4. Column Extraction (Best Effort)
+### 5. Column Extraction (Best Effort)
 
 **Decision:** Parse columns for SELECT, INSERT, UPDATE; document limitations.
 
@@ -265,7 +294,7 @@ Initialize the MySQL database with test data. Auto-loaded by Docker Compose on f
 - Column lists sufficient for audit logging and PII tracking
 - Requirements explicitly allow "best effort"
 
-### 5. PII Classification
+### 6. PII Classification
 
 **Decision:** Simple column name matching (email, phone).
 
@@ -280,7 +309,7 @@ Initialize the MySQL database with test data. Auto-loaded by Docker Compose on f
 - Easily extensible (add more patterns)
 - Sufficient for MVP: alerts that sensitive data was accessed
 
-### 6. Audit Logging Strategy
+### 7. Audit Logging Strategy
 
 **Decision:** Always log before exit; include decision reason.
 
@@ -292,7 +321,7 @@ Initialize the MySQL database with test data. Auto-loaded by Docker Compose on f
 
 **Trade-off:** Could expose brief SQL syntax in logs; mitigated by truncation and role-based log access.
 
-### 7. Access Control Model
+### 8. Access Control Model
 
 **Decision:** Multi-table support with ANY-denies-all semantics.
 
@@ -308,7 +337,7 @@ Policy evaluation:
 
 **Why:** Conservative security. If user shouldn't see orders, don't allow them to see either table (prevents JOIN-based data leakage).
 
-### 8. Single-Threaded, Single-Connection Architecture
+### 9. Single-Threaded, Single-Connection Architecture
 
 **Decision:** One request = one CLI invocation = one connection.
 
@@ -321,7 +350,7 @@ docker-compose exec proxy sql-proxy admin "SELECT ..."  # Single request
 - Database connection created per request
 - Sufficient for MVP; document for future scaling
 
-### 9. Mode: Active Intercept (Not Passive Logging)
+### 10. Mode: Active Intercept (Not Passive Logging)
 
 **Decision:** Proxy actively decides ALLOW/DENY; doesn't just log.
 

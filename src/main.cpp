@@ -1,4 +1,4 @@
-/**
+/*
  * SQL Proxy Service - Main Orchestrator
  * 
  * Orchestrates all components in the request pipeline:

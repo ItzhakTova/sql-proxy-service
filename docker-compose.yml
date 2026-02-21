@@ -21,9 +21,7 @@ services:
       - proxy-network
 
   proxy:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.proxy
+    image: sql-proxy:latest
     depends_on:
       db:
         condition: service_healthy
