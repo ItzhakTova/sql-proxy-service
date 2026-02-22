@@ -1,3 +1,7 @@
+/*
+ * DatabaseConnector Implementation
+ * Executes SQL queries against MySQL database
+ */
 #include "DatabaseConnector.h"
 #include <sstream>
 

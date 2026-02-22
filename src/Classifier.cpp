@@ -1,3 +1,7 @@
+/*
+ * Classifier Implementation
+ * Detects PII by column name pattern matching
+ */
 #include "Classifier.h"
 #include <algorithm>
 #include <cctype>

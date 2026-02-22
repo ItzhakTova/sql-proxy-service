@@ -1,3 +1,7 @@
+/*
+ * DatabaseConnector - MySQL Integration
+ * Handles connection and query execution via MySQL Connector/C++
+ */
 #pragma once
 
 #include "types.h"
@@ -8,16 +12,25 @@
 #include <cppconn/resultset.h>
 #include <cppconn/metadata.h>
 
+/// Manages MySQL database connections and query execution
 class DatabaseConnector {
 public:
+    /// Constructor - establishes database connection
+    /// @param host MySQL server hostname or IP
+    /// @param user database username
+    /// @param password database password
+    /// @param database database name
     DatabaseConnector(const std::string& host, const std::string& user, 
                      const std::string& password, const std::string& database);
     ~DatabaseConnector();
     
-    // Execute query and return result set
+    /// Execute SQL query and return results
+    /// @param sql SQL statement to execute
+    /// @return ResultSet with rows or error information
     ResultSet execute(const std::string& sql);
     
-    // Check if connected
+    /// Check if database connection is active
+    /// @return true if connected, false otherwise
     bool isConnected() const;
     
 private:

@@ -1,3 +1,7 @@
+/*
+ * PolicyEngine - Access Control
+ * Evaluates policies with specificity-based precedence
+ */
 #pragma once
 
 #include "types.h"

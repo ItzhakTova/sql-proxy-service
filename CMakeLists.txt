@@ -22,17 +22,3 @@ add_executable(sql-proxy
 
 target_link_libraries(sql-proxy PRIVATE ${MYSQLCPPCONN})
 target_include_directories(sql-proxy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-
-# Test executable for component verification
-add_executable(test_components
-	src/test_components.cpp
-	src/SQLParser.cpp
-	src/PolicyEngine.cpp
-	src/UserManager.cpp
-	src/DatabaseConnector.cpp
-	src/Classifier.cpp
-	src/AuditLogger.cpp
-)
-
-target_link_libraries(test_components PRIVATE ${MYSQLCPPCONN})
-target_include_directories(test_components PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

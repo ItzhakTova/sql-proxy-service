@@ -1,3 +1,7 @@
+/*
+ * AuditLogger Implementation
+ * Writes timestamps, decisions, and reasons to audit log
+ */
 #include "AuditLogger.h"
 #include <fstream>
 #include <chrono>

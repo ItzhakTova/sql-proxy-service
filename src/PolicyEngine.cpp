@@ -1,3 +1,7 @@
+/*
+ * PolicyEngine Implementation
+ * Loads and evaluates access control rules from config
+ */
 #include "PolicyEngine.h"
 #include <fstream>
 #include <sstream>

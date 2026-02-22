@@ -1,3 +1,7 @@
+/*
+ * SQLParser - SQL Analysis
+ * Extracts statement type, tables, and columns using regex patterns
+ */
 #pragma once
 
 #include "types.h"

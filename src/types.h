@@ -1,3 +1,7 @@
+/*
+ * Shared Data Structures
+ * Core types used across all components
+ */
 #pragma once
 
 #include <string>
@@ -5,7 +9,7 @@
 #include <map>
 #include <ctime>
 
-// Represents a parsed SQL query with metadata
+/// Parsed SQL query with metadata
 struct Query {
     std::string rawSQL;                    // Original SQL statement
     std::string statementType;             // SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP

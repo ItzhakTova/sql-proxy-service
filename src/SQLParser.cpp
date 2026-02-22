@@ -1,3 +1,7 @@
+/*
+ * SQLParser Implementation
+ * Regex-based SQL parsing for MVP (handles most of real-world SQL)
+ */
 #include "SQLParser.h"
 #include <regex>
 #include <algorithm>

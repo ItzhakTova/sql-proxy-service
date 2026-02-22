@@ -1,3 +1,7 @@
+/*
+ * UserManager - User Authentication
+ * Loads users from config and validates access requests
+ */
 #include "UserManager.h"
 #include <fstream>
 #include <sstream>

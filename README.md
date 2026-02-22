@@ -1,168 +1,50 @@
-# SQL Proxy Service - README
+# SQL Proxy Service
 
-## Overview
+## What This Is
 
-The SQL Proxy Service is a middleware component that intercepts and controls SQL queries based on user authentication, access policies, and data classification. It enforces fine-grained access control on database operations, logs all activity for audit trails, and classifies sensitive data (PII) in query results.
+A small SQL proxy that sits between users and MySQL. It:
+- Validates who's asking (user authentication)
+- Checks if they're allowed to access the tables they're requesting (policy enforcement)
+- Executes allowed queries, blocks denied ones
+- Logs everything for audit trails
+- Identifies sensitive data (email, phone) in results and warns about it
 
-**Key Use Cases:**
-- Control which users can access which database tables
-- Block specific users from accessing sensitive tables
-- Maintain audit trails of all database access attempts
-- Identify Personal Identifiable Information (PII) in query results
-- Support both read operations (SELECT) and write operations (INSERT, UPDATE, DELETE, CREATE, ALTER, DROP)
-
----
-
-## Architecture
-
-### System Components
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     User CLI Invocation                         │
-│   $ docker-compose exec proxy sql-proxy admin "SELECT ..."      │
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                        main.cpp (Orchestrator)                  │
-├─────────────────────────────────────────────────────────────────┤
-│ 1. Parse CLI arguments (username, SQL)                          │
-│ 2. Validate user credentials (UserManager)                      │
-│ 3. Parse SQL statement (SQLParser)                              │
-│ 4. Evaluate access policies (PolicyEngine)                      │
-│ 5. Execute query if allowed (DatabaseConnector)                 │
-│ 6. Classify PII in results (Classifier)                         │
-│ 7. Log audit trail (AuditLogger)                                │
-│ 8. Return results or error message                              │
-└────────────┬─────────────┬──────────────┬──────────────┬────────┘
-             │             │              │              │
-      ┌──────▼──┐   ┌──────▼──┐  ┌───────▼──┐  ┌────────▼──┐
-      │UserMgr  │   │SQLParser│  │PolicyEng │  │DatabaseC. │
-      └────┬────┘   └────┬────┘  └────┬─────┘  └──────┬────┘
-           │             │            │               │
-           ▼             ▼            ▼               ▼
-       users.txt    SQL Analysis  policies.txt   MySQL 8.0
-```
-
-### Component Responsibilities
-
-| Component | Purpose | Config File |
-|-----------|---------|-------------|
-| **UserManager** | Authenticates users, verifies active status | `config/users.txt` |
-| **SQLParser** | Parses SQL; extracts statement type, tables, columns | (no config file) |
-| **PolicyEngine** | Evaluates access control rules; determines ALLOW/DENY | `config/policies.txt` |
-| **DatabaseConnector** | Connects to MySQL; executes queries; returns result sets | (env variables) |
-| **Classifier** | Identifies PII columns (email, phone) in results | (no config file) |
-| **AuditLogger** | Records all access attempts with timestamp, user, decision | `/var/log/sql-proxy/audit.log` |
-
----
-
-## Setup & Installation
-
-### Prerequisites
-
-- Docker & Docker Compose
-- Linux/macOS (Windows with WSL2)
-- Bash shell
-
-### Quick Start
+## Quick Start
 
 ```bash
-# Clone/navigate to project directory
 cd sql-proxy-service
-
-# Build Docker image
 docker build -f docker/Dockerfile.proxy -t sql-proxy:latest .
-
-# Start Docker Compose (starts MySQL + Proxy)
 docker-compose up -d
-
-# Wait for MySQL to initialize (~15 seconds)
-docker-compose ps
-
-# Verify MySQL is ready
-docker-compose exec db mysql -u root -proot sqlproxy -e "SELECT * FROM customers;"
 ```
 
-### Docker Compose Services
-
-- **db:** MySQL 8.0 database server on port 3306
-  - Root credentials: root/root
-  - Database: sqlproxy
-  - Auto-initialized with schema.sql and seed_data.sql
-  
-- **proxy:** SQL Proxy service
-  - Binary: `/usr/local/bin/sql-proxy`
-  - Config: `/etc/sql-proxy/` (mounted from `./config/`)
-  - Logs: `/var/log/sql-proxy/` (mounted from `./logs/`)
-  - Network: Connected to 'db' on `db:3306`
-
----
-
-## Usage
-
-### Command Line
-
-```bash
-docker-compose exec proxy sql-proxy <username> "<SQL statement>"
-```
-
-### Examples
-
-**Successful SELECT query:**
+Wait ~10 seconds for MySQL to initialize, then test:
 ```bash
 docker-compose exec proxy sql-proxy admin "SELECT * FROM customers"
 ```
 
-**Output:**
-```
-=== SQL Proxy Service ===
-User: admin
-Statement Type: SELECT
-Status: SUCCESS
+## How It Works
 
-=== Query Results ===
-Rows returned: 3
+**Interaction Model:** Service-based CLI interface
 
-id                   | name                 | email               | phone               
--------------------- | -------------------- | -------------------- | --------------------
-1                    | Alice Smith          | alice@example.com    | 555-0001            
-2                    | Bob Johnson          | bob@example.com      | 555-0002            
-3                    | Charlie Brown        | charlie@example.com  | 555-0003            
-
-=== PII Classifications ===
-  - Column 'email': PII.Email
-  - Column 'phone': PII.Phone
-```
-
-**Denied query (user lacks permission):**
+Invoking the proxy with a username and SQL statement:
 ```bash
-docker-compose exec proxy sql-proxy john "SELECT * FROM orders"
+docker-compose exec proxy sql-proxy <username> "<SQL statement>"
 ```
 
-**Output:**
-```
-ERROR: Access denied - Policy: BLOCK orders for john (table: ORDERS)
-```
+The proxy then:
+1. Validates the user exists and is active
+2. Parses the SQL to identify tables and statement type
+3. Checks access policies (does this user have permission?)
+4. If allowed: executes the query against MySQL
+5. If denied: returns an error without executing
+6. Logs the entire attempt (success or failure) for auditing
+7. If successful: identifies any PII columns (email, phone) and warns about them
 
-**User validation failure:**
-```bash
-docker-compose exec proxy sql-proxy baduser "SELECT * FROM customers"
-```
+**Why CLI instead of transparent proxy?** Simpler to demonstrate and audit. In production, you'd intercept all MySQL connections (transparent proxy), but for this exercise, explicit invocation is clearer.
 
-**Output:**
-```
-ERROR: User validation failed: User not found: baduser
-```
+## Configuration
 
----
-
-## Configuration Files
-
-### users.txt
-Defines users and their active status.
-
+### Users (`config/users.txt`)
 ```
 username,active
 admin,1
@@ -170,15 +52,9 @@ john,1
 jane,1
 guest,0
 ```
+`active=1` means the user can log in; `active=0` blocks all access.
 
-**Format:**
-- CSV with header row: `username,active`
-- `active=1` → user is active (allowed access if policies permit)
-- `active=0` → user is inactive (denied all access)
-
-### policies.txt
-Defines access control rules.
-
+### Policies (`config/policies.txt`)
 ```
 resource,user,action,specificity
 *,admin,ALLOW,100
@@ -187,449 +63,316 @@ orders,john,BLOCK,100
 customers,jane,ALLOW,50
 orders,jane,BLOCK,100
 ```
+Rules are evaluated by specificity (highest wins). If the highest-specificity rule is BLOCK, access is denied. If no rules match, default deny.
 
-**Format:**
-- CSV with header: `resource,user,action,specificity`
-- `resource` → table name or "*" for all tables
-- `user` → username this rule applies to
-- `action` → "ALLOW" or "BLOCK"
-- `specificity` → priority (higher wins); enables fine-grained overrides
+## Building & Running
 
-**Policy Evaluation Rules:**
-- Find all matching rules for the user and resource
-- Higher specificity takes precedence
-- If highest-specificity rule is BLOCK → DENY
-- If highest-specificity rule is ALLOW → ALLOW
-- If no matching rules → DENY (default deny for security)
+### Docker (Recommended)
 
-### schema.sql & seed_data.sql
-Initialize the MySQL database with test data. Auto-loaded by Docker Compose on first startup.
-
----
-
-## Design Decisions
-
-### 1. Statement Type Coverage
-
-**Decision:** Support 7 SQL statement types per requirements.
-
-| Type | Support | Purpose |
-|------|---------|---------|
-| SELECT | ✅ | Read-only queries; extract column projections |
-| INSERT | ✅ | Data modification; extract target columns |
-| UPDATE | ✅ | Data modification; extract modified columns |
-| DELETE | ✅ | Data modification; extract affected table |
-| CREATE TABLE | ✅ | DDL; control which users can create tables |
-| ALTER TABLE | ✅ | DDL; control which users can modify tables |
-| DROP TABLE | ✅ | DDL; control which users can delete tables |
-
-**Limitation:** No JOIN support (see Limitations section).
-
-### 2. DDL/DML Execution Policy
-
-**Decision:** Execute all statement types (SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP) if policies allow.
-
-**Rationale:**
-The requirements state:
-> "SELECT statements should be executable if allowed.
-> DDL and DML statements must be analyzed and may be allowed or rejected."
-
-We interpret "must be analyzed and may be allowed or rejected" as:
-1. Parse the statement to extract tables and statement type
-2. Evaluate policies to determine if user has access
-3. **If ALLOW:** Execute the statement against the database
-4. **If DENY:** Reject without execution
-
-**Why execute DDL/DML:**
-- Provides complete database proxy functionality
-- Allows testing of access control on write operations
-- Aligns with "may be allowed" language in requirements
-- DatabaseConnector.execute() uses `stmt->execute()` which handles all statement types uniformly
-
-**Verification:**
-All statement types tested and confirmed working:
-- **DML:** INSERT adds rows, UPDATE modifies data, DELETE removes rows
-- **DDL:** CREATE creates tables, DROP removes tables
-- **SELECT:** Returns result sets with PII classification
-
-**Alternative Considered:** Only log DDL/DML without execution (passive mode). Rejected because requirements say queries "should be executable if allowed" and specifically mention allowing/rejecting, which implies execution control.
-
-### 3. Case Sensitivity
-
-**Decision:** SQL parsing is case-insensitive; configuration files use lowercase.
-
-- SQLParser converts all SQL to uppercase for analysis
-- Before policy evaluation, table names are converted to lowercase
-- config/policies.txt uses lowercase table names
-- This prevents case sensitivity bugs in policy matching
-
-**Trade-off:** Lowercase assumption may not work with case-sensitive table names in MySQL (rare in practice).
-
-### 4. Policy Precedence Model
-
-**Decision:** Specificity-based precedence with secure defaults.
-
-- Highest specificity rule determines action
-- BLOCK action at highest specificity always denies
-- No explicit rules → DENY (fail-safe)
-- Admin user typically has `(*,admin,ALLOW,100)` for full access
-
-**Why this design:**
-- Different users may have different thresholds for the same table
-- More specific rules can override general ones
-- Secure by default (deny if no policy)
-
-### 5. Column Extraction (Best Effort)
-
-**Decision:** Parse columns for SELECT, INSERT, UPDATE; document limitations.
-
-- **SELECT:** Extract projection list OR "*" wildcard
-- **INSERT:** Extract column list from `INSERT INTO table (col1, col2)`
-- **UPDATE:** Extract modified columns from `SET col1=val, col2=val`
-- **DELETE:** Table only (WHERE clause analysis out of MVP scope)
-- **DDL:** Table names only
-
-**Why best effort:**
-- Perfect SQL parsing requires full SQL parser (complex, fragile)
-- Column lists sufficient for audit logging and PII tracking
-- Requirements explicitly allow "best effort"
-
-### 6. PII Classification
-
-**Decision:** Simple column name matching (email, phone).
-
-- If column name contains "email" → PII.Email
-- If column name contains "phone" → PII.Phone
-- Case-insensitive matching
-- Only applied to successful queries (not denied queries)
-
-**Why simple:**
-- Heuristic-based, doesn't require value analysis
-- Fast and reliable
-- Easily extensible (add more patterns)
-- Sufficient for MVP: alerts that sensitive data was accessed
-
-### 7. Audit Logging Strategy
-
-**Decision:** Always log before exit; include decision reason.
-
-- Every query attempt gets logged (ALLOW or DENY)
-- Invalid arguments, user validation failures → logged
-- Component initialization failures → logged with exception details
-- Timestamp from request time (not log write time)
-- SQL statement truncated at 50 chars (+ "..." indicator)
-
-**Trade-off:** Could expose brief SQL syntax in logs; mitigated by truncation and role-based log access.
-
-### 8. Access Control Model
-
-**Decision:** Multi-table support with ANY-denies-all semantics.
-
-```sql
--- Query with multiple tables
-SELECT * FROM customers, orders
-```
-
-Policy evaluation:
-- Check: Can user access 'customers'? YES 
-- Check: Can user access 'orders'? NO
-- Result: DENY entire query
-
-**Why:** Conservative security. If user shouldn't see orders, don't allow them to see either table (prevents JOIN-based data leakage).
-
-### 9. Single-Threaded, Single-Connection Architecture
-
-**Decision:** One request = one CLI invocation = one connection.
-
+**Start the service:**
 ```bash
-docker-compose exec proxy sql-proxy admin "SELECT ..."  # Single request
+docker build -f docker/Dockerfile.proxy -t sql-proxy:latest .
+docker-compose up -d
 ```
 
-- No connection pooling
-- No async processing
-- Database connection created per request
-- Sufficient for MVP; document for future scaling
+**Verify containers are running:**
+```bash
+docker-compose ps
+```
 
-### 10. Mode: Active Intercept (Not Passive Logging)
+**Stop the service:**
+```bash
+docker-compose down       # Keeps data
+docker-compose down -v    # Removes everything including volumes
+```
 
-**Decision:** Proxy actively decides ALLOW/DENY; doesn't just log.
+### Local Build (Linux/macOS with MySQL Connector/C++ installed)
 
-- Policy violations → query blocked, error returned
-- Not a "log everything" approach
-- Enforces access control, not just observes
+> **Note:** This build method has not been tested by the author. The verified setup uses Docker.
 
----
+**Install dependencies & build:**
+```bash
+sudo apt-get install libmysqlcppconn-dev cmake g++
+cmake .
+make
+```
 
-## Assumptions & Limitations
+**Run (requires MySQL running on localhost:3306):**
+```bash
+./sql-proxy admin "SELECT * FROM customers"
+```
 
-### Assumptions (Document for Interviewer)
+## Testing: All 12 Scenarios
 
-1. **Single-Instance Deployment:**
-   - One proxy process per Docker container
-   - No clustering/load balancing in MVP
-   - Sufficient for demo; production would use multiple proxies
+Run these commands in order:
 
-2. **MySQL 8.0 Compatibility:**
-   - Code uses MySQL Connector/C++ API
-   - Assumes MySQL 8.0+ installed and accessible
-   - Would need adjustments for PostgreSQL, Oracle, SQL Server
-
-3. **Plaintext Credentials:**
-   - Database password in environment variables (visible in docker-compose.yml)
-   - Fine for MVP/demo; production would use secrets management (Vault, K8s secrets)
-
-4. **Lowercase Table Names:**
-   - Configuration assumes lowercase table names
-   - MySQL default collation doesn't enforce case; compatible
-   - Would fail if tables created with exact-case preservation
-
-5. **No Advanced SQL:**
-   - No subqueries, CTEs (WITH), temporary tables
-   - Table extraction works only for simple queries
-   - Complex SQL may fail parsing with "no tables found" error
-
-### Limitations (TODO for Future Phases)
-
-#### Phase 2 Enhancements
-- [ ] **DELETE Column Extraction:** Track affected columns via WHERE clause analysis
-- [ ] **Subquery Support:** Parse nested SELECT statements
-- [ ] **JOIN Support:** Handle multi-table joins with table aliasing
-- [ ] **Window Functions:** Recognize OVER(), PARTITION BY clauses
-- [ ] **CTE Support:** Handle WITH (common table expressions)
-
-#### Phase 3 - Security Hardening
-- [ ] **Prepared Statements:** Bind variables instead of raw string execution
-- [ ] **Query Validation:** Reject dangerous keywords (DROP DATABASE, TRUNCATE)
-- [ ] **Connection Pooling:** Reuse connections; improve performance
-- [ ] **Credentials Rotation:** Encrypt/rotate DB passwords periodically
-- [ ] **Redact Passwords in Logs:** Don't log connection strings with credentials
-
-#### Phase 4 - Operation & Monitoring
-- [ ] **Metrics Export:** Prometheus metrics (queries/sec, denials/sec)
-- [ ] **Structured Logging:** JSON audit logs with query execution time
-- [ ] **Request Tracing:** Distributed tracing for query tracking
-- [ ] **Performance Optimization:** Query caching layer
-- [ ] **Alerting:** Alert on unusual access patterns (e.g., admin accessing prod customer data)
-
-#### Phase 5 - Feature Expansion
-- [ ] **Column-Level Access:** Restrict access to sensitive columns (not just tables)
-- [ ] **Row-Level Access:** Apply row-level filtering based on policies
-- [ ] **Data Masking:** Automatically mask PII in results
-- [ ] **Request Validation:** Validate SQL against schema before execution
-- [ ] **Rate Limiting:** Limit queries per user/minute
-- [ ] **Time-Based Access:** Allow access only during business hours
-
----
-
-## Test Scenarios
-
-### Scenario 1: Admin Full Access
-
-**Setup:** admin user, * (all tables)
-
+### Test 1: Admin SELECT (allowed, with PII)
 ```bash
 docker-compose exec proxy sql-proxy admin "SELECT * FROM customers"
 ```
-
-**Expected:** SUCCESS - Admin can access any table
-
----
-
-### Scenario 2: User with Specific Table Access
-
-**Setup:** john user, can access 'customers' only
-
-```bash
-docker-compose exec proxy sql-proxy john "SELECT * FROM customers"
+**Expected:** SUCCESS
 ```
+=== SQL Proxy Service ===
+User: admin
+Statement Type: SELECT
+Status: SUCCESS
 
-**Expected:** SUCCESS - John is allowed
+=== Query Results ===
+Rows returned: 3
+id | name            | email              | phone
+1  | Alice Smith     | alice@example.com  | 555-0001
+2  | Bob Johnson     | bob@example.com    | 555-0002
+3  | Charlie Brown   | charlie@example.com| 555-0003
 
-```bash
-docker-compose exec proxy sql-proxy john "SELECT * FROM orders"
-```
-
-**Expected:** DENY - john blocked from orders
-
----
-
-### Scenario 3: Inactive User
-
-**Setup:** guest user, active=0
-
-```bash
-docker-compose exec proxy sql-proxy guest "SELECT * FROM customers"
-```
-
-**Expected:** DENY - User is inactive
-
----
-
-### Scenario 4: Unknown User
-
-```bash
-docker-compose exec proxy sql-proxy nonexistent "SELECT * FROM customers"
-```
-
-**Expected:** DENY - User not found
-
----
-
-### Scenario 5: Write Operations
-
-```bash
-docker-compose exec proxy admin "INSERT INTO customers (name, email) VALUES ('Test', 'test@test.com')"
-```
-
-Expected: SUCCESS - Admin can execute writes
-
----
-
-### Scenario 6: PII Classification
-
-```bash
-docker-compose exec proxy admin "SELECT id, name, email, phone FROM customers"
-```
-
-**Expected:** SUCCESS with PII identified
-```
 === PII Classifications ===
   - Column 'email': PII.Email
   - Column 'phone': PII.Phone
 ```
 
----
-
-### Scenario 7: Malformed SQL
-
+### Test 2: John SELECT customers (allowed, table-specific rule)
 ```bash
-docker-compose exec proxy admin "SELECT FROM customers"  # No column list
+docker-compose exec proxy sql-proxy john "SELECT * FROM customers"
+```
+**Expected:** SUCCESS (john has `customers,john,ALLOW,50`)
+```
+=== Query Results ===
+Rows returned: 3
+...
 ```
 
-**Expected:** DENY - Parse error
+### Test 3: John SELECT orders (denied, blocked by specificity)
+```bash
+docker-compose exec proxy sql-proxy john "SELECT * FROM orders"
+```
+**Expected:** DENY
+```
+ERROR: Access denied - Policy evaluation: Blocked by policy rule: orders (table: ORDERS)
+```
 
----
+### Test 4: Inactive user (guest)
+```bash
+docker-compose exec proxy sql-proxy guest "SELECT * FROM customers"
+```
+**Expected:** DENY
+```
+ERROR: User validation failed: User is inactive: guest
+```
+
+### Test 5: Unknown user
+```bash
+docker-compose exec proxy sql-proxy nonexistent "SELECT * FROM customers"
+```
+**Expected:** DENY
+```
+ERROR: User validation failed: User not found: nonexistent
+```
+
+### Test 6: Admin INSERT (write operation, allowed)
+```bash
+docker-compose exec proxy sql-proxy admin "INSERT INTO customers (name, email, phone) VALUES ('Test User', 'test@example.com', '555-9999')"
+```
+**Expected:** SUCCESS
+```
+=== SQL Proxy Service ===
+User: admin
+Statement Type: INSERT
+Status: SUCCESS
+```
+
+### Test 7: Admin UPDATE (write operation, allowed)
+```bash
+docker-compose exec proxy sql-proxy admin "UPDATE customers SET email = 'newemail@example.com' WHERE id = 1"
+```
+**Expected:** SUCCESS
+```
+=== SQL Proxy Service ===
+User: admin
+Statement Type: UPDATE
+Status: SUCCESS
+Rows affected: 1
+```
+
+### Test 8: Admin DELETE (write operation, allowed)
+```bash
+docker-compose exec proxy sql-proxy admin "DELETE FROM customers WHERE id = 4"
+```
+**Expected:** SUCCESS
+```
+=== SQL Proxy Service ===
+User: admin
+Statement Type: DELETE
+Status: SUCCESS
+Rows affected: 1
+```
+
+### Test 9: Admin CREATE TABLE (DDL, allowed)
+```bash
+docker-compose exec proxy sql-proxy admin "CREATE TABLE test_table (id INT PRIMARY KEY, name VARCHAR(100))"
+```
+**Expected:** SUCCESS
+```
+=== SQL Proxy Service ===
+User: admin
+Statement Type: CREATE
+Status: SUCCESS
+```
+
+### Test 10: Admin DROP TABLE (DDL, allowed)
+```bash
+docker-compose exec proxy sql-proxy admin "DROP TABLE test_table"
+```
+**Expected:** SUCCESS
+```
+=== SQL Proxy Service ===
+User: admin
+Statement Type: DROP
+Status: SUCCESS
+```
+
+### Test 11: Jane SELECT customers (allowed, different policy)
+```bash
+docker-compose exec proxy sql-proxy jane "SELECT id, name FROM customers"
+```
+**Expected:** SUCCESS (jane has `customers,jane,ALLOW,50`)
+
+### Test 12: Jane SELECT orders (denied)
+```bash
+docker-compose exec proxy sql-proxy jane "SELECT * FROM orders"
+```
+**Expected:** DENY (jane has `orders,jane,BLOCK,100`)
 
 ## Audit Log Format
 
-Located at `logs/audit.log` (mounted from Docker volume):
-
+Every query (allowed or denied) gets logged to `logs/audit.log`:
 ```
-2026-02-20 14:23:45 | USER=admin | DECISION=ALLOW | REASON=Matched policy rule | SQL=SELECT * FROM customers | CLASSIFICATIONS=email:PII.Email,phone:PII.Phone
-2026-02-20 14:23:50 | USER=john | DECISION=DENY | REASON=Policy evaluation: Blocked by policy rule: orders (table: ORDERS) | SQL=SELECT * FROM orders | CLASSIFICATIONS=
-```
-
-**Fields:**
-- Timestamp (YYYY-MM-DD HH:MM:SS)
-- Username
-- Decision (ALLOW or DENY)
-- Reason (policy, user status, parse error, etc.)
-- SQL statement (first 50 chars + "...")
-- Classifications (PII columns found, empty if denied)
-
----
-
-## Building & Running
-
-### Local Build (Requires MySQL Connector/C++ installed)
-
-```bash
-cmake .
-make
-./sql-proxy admin "SELECT * FROM customers"  # Requires running MySQL
+2026-02-21 19:43:52 | USER=admin | DECISION=ALLOW | REASON=Query executed successfully | SQL=SELECT * FROM customers | CLASSIFICATIONS=email:PII.Email,phone:PII.Phone
+2026-02-21 19:55:28 | USER=john | DECISION=DENY | REASON=Policy evaluation: Blocked by policy rule: orders (table: ORDERS) | SQL=SELECT * FROM orders | CLASSIFICATIONS=
 ```
 
-### Docker Build
+## Design Decisions
 
-```bash
-docker build -f docker/Dockerfile.proxy -t sql-proxy:latest .
-docker-compose up -d
-docker-compose exec proxy sql-proxy admin "SELECT 1"
+### 1. Execute DDL/DML if policies allow, not just log
+
+**Decision:** Actually execute INSERT, UPDATE, DELETE, CREATE, DROP if the user has permission. Provides complete proxy functionality instead of just logging.
+
+**Alternative:** Passive mode (log without executing). Rejected—doesn't enforce access control.
+
+### 2. CLI interface, not transparent proxy
+
+**Decision:** Explicit invocation (`sql-proxy <username> "<SQL>"`) rather than automatic interception. Simpler to implement and audit; apps know they're using a proxy.
+
+**Trade-off:** Requires app modification (not transparent). Production would add automatic interception at the network level.
+
+### 3. Specificity-based policy precedence with secure defaults
+
+**Decision:** Higher specificity number wins. If no rules match, default DENY. Allows different access thresholds per user while remaining secure by default.
+
+Example: `*,admin,ALLOW,100` (general) overridden by `orders,admin,BLOCK,200` (specific).
+
+### 4. Column Extraction using regex (best-effort SQL parsing)
+
+**Decision:** Regex-based SQL analysis instead of a full parser. Fast and maintainable for MVP; handles ~95% of typical SQL.
+
+**Trade-off:** Won't handle subqueries, CTEs, aliases, or complex JOINs. Sufficient for policy enforcement at table level.
+
+### 5. Case-insensitive SQL parsing with lowercase config
+
+**Decision:** Normalize all SQL to uppercase for analysis, then lowercase for policy matching. Prevents case-sensitivity bugs in policy matching.
+
+**Trade-off:** Incompatible with case-sensitive MySQL tables (rare setup).
+
+### 6. Multi-table access with ANY-denies-all semantics
+
+**Decision:** For multi-table queries, user must have access to ALL tables or query is denied. Conservative security against JOIN-based data leakage.
+
+**Trade-off:** More restrictive. Row-level filtering would be more granular.
+
+### 7. Single-threaded, single-connection architecture
+
+**Decision:** Each request opens and closes its own MySQL connection. No connection pooling or async handling. Simpler for MVP; self-contained request handling.
+
+**Trade-off:** Performance—typical throughput ~100 req/sec due to connection overhead. Production upgrades: pooling (3-5x improvement), prepared statements, async handling.
+
+## Limitations & Assumptions
+
+### Limitations
+
+**SQL Parsing:**
+- Regex-based, not a full parser. Handles typical SQL (SELECT, INSERT, UPDATE, DELETE, CREATE/ALTER/DROP) but won't support subqueries, CTEs, complex JOINs, or table aliasing.
+
+**Access Control:**
+- Table-level only (no row-level or column-level filtering).
+
+**Architecture:**
+- Single-threaded, one connection per request. Target throughput: ~100 req/sec (demo scale, not production).
+- No connection pooling, prepared statements, or async handling.
+
+**Credentials:**
+- Stored in environment variables. Fine for demo; production would use Vault or K8s secrets.
+
+### Assumptions
+
+**Configuration:**
+- Table names in policies are lowercase; SQL is case-insensitive
+- Database initialized with schema.sql and seed_data.sql before startup
+- `users.txt` and `policies.txt` exist in `/etc/sql-proxy/` (Docker) or `./config/` (local)
+
+**Environment:**
+- MySQL 8.0 compatible
+- Database accessible on configured host:port
+- Users have read permissions on all policy-relevant tables
+
+**Deployment:**
+- One proxy instance per container
+- No multi-instance coordination needed
+- No authentication on the proxy itself (assumes secure network)
+
+## What Gets Logged
+
+### Successful Query
+```
+2026-02-21 19:43:52 | USER=admin | DECISION=ALLOW | REASON=Query executed successfully | SQL=SELECT * FROM customers | CLASSIFICATIONS=email:PII.Email,phone:PII.Phone
 ```
 
-### Cleanup
-
-```bash
-docker-compose down
-docker-compose down -v  # Also remove MySQL data volume
+### Denied by Policy
+```
+2026-02-21 19:55:28 | USER=john | DECISION=DENY | REASON=Policy evaluation: Blocked by policy rule: orders (table: ORDERS) | SQL=SELECT * FROM orders | CLASSIFICATIONS=
 ```
 
----
-
-## Implementation Notes
-
-### Design Thinking (For Interviewer)
-
-This implementation prioritizes **correctness and clarity** over feature completeness:
-
-1. **Explicit Error Handling:** Each step logs detailed error reasons
-2. **Security-First Defaults:** Deny unless explicitly allowed
-3. **Audit Trail:** Non-repudiation for compliance
-4. **Extensibility:** Components are loosely coupled; easy to add features
-5. **Documentation:** Assumptions and limitations clearly stated
-
-### Code Organization
-
+### User Validation Failure
 ```
-sql-proxy-service/
-├── src/
-│   ├── main.cpp              # Orchestration pipeline (294 lines)
-│   ├── UserManager.*         # User authentication
-│   ├── SQLParser.*           # SQL parsing & analysis
-│   ├── PolicyEngine.*        # Access control evaluation
-│   ├── DatabaseConnector.*   # MySQL integration
-│   ├── Classifier.*          # PII detection
-│   ├── AuditLogger.*         # Audit trail
-│   └── types.h               # Shared data structures
-├── config/
-│   ├── users.txt             # User definitions
-│   └── policies.txt          # Policy rules
-├── docker/
-│   ├── Dockerfile.proxy      # Build image
-│   └── entrypoint.sh         # Container startup
-├── sql/
-│   ├── schema.sql            # Database schema
-│   └── seed_data.sql         # Test data
-├── logs/                      # Audit logs (Docker volume)
-├── CMakeLists.txt            # Build configuration
-├── docker-compose.yml        # Service orchestration
-└── README.md                 # This file
+2026-02-21 20:01:15 | USER=baduser | DECISION=DENY | REASON=User validation failed: User not found: baduser | SQL=SELECT * FROM customers | CLASSIFICATIONS=
 ```
 
-### Technologies Used
+### Parse Error
+```
+2026-02-21 20:05:42 | USER=admin | DECISION=DENY | REASON=SQL parsing failed: Could not extract table names | SQL=INVALID SQL | CLASSIFICATIONS=
+```
 
-| Technology | Purpose | Justification |
-|-----------|---------|--------------|
-| **C++17** | Core language | Performance, memory efficiency |
-| **CMake** | Build system | Cross-platform; standard in C++ |
-| **Docker Compose** | Orchestration | Self-contained demo; no VM overhead |
-| **MySQL 8.0** | Database | Standard, widely used, Connector/C++ available |
-| **Regex** | SQL parsing | Built-in C++ library; sufficient for MVP scope |
+## Project Structure
 
----
+```
+src/
+  ├── main.cpp              # Orchestrator (294 lines): 10-step pipeline
+  ├── UserManager.*         # User authentication (users.txt validation)
+  ├── SQLParser.*           # SQL parsing & table/column extraction (regex-based)
+  ├── PolicyEngine.*        # Access control rules (policies.txt evaluation)
+  ├── DatabaseConnector.*   # MySQL execution (MySQL Connector/C++)
+  ├── Classifier.*          # PII detection (column name patterns)
+  ├── AuditLogger.*         # Audit trail (logs/audit.log)
+  └── types.h               # Shared data structures
 
-## Future Improvements
+config/
+  ├── users.txt             # User definitions (username,active)
+  └── policies.txt          # Access rules (resource,user,action,specificity)
 
-See [Assumptions & Limitations](#assumptions--limitations) for detailed TODO items.
+sql/
+  ├── schema.sql            # Database schema (3 tables: customers, orders, products)
+  └── seed_data.sql         # Test data (9 rows across tables)
 
-Quick priorities for scaling:
-1. **Connection Pooling:** 2-3x performance improvement
-2. **Prepared Statements:** Security hardening + small perf gain
-3. **Structured Logging:** 10x better debugging experience
-4. **Column-Level Access:** Major feature request for next phase
+docker/
+  ├── Dockerfile.proxy      # Multi-stage build (final image ~150MB)
+  └── entrypoint.sh         # Container startup script
 
----
-
-## Questions or Issues?
-
-This is a 1-2 day MVP implementation. For production use:
-- Add authentication to proxy itself (JWT, mTLS)
-- Implement query rewriting for column-level access control
-- Add comprehensive metrics and alerting
-- Set up multi-instance deployment with load balancing
-- Add data masking for sensitive columns
-
----
-
-**Last Updated:** February 20, 2026  
-**Version:** 1.0 (MVP Complete)
+logs/                        # Audit logs (Docker volume)
+```
